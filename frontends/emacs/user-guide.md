@@ -348,6 +348,29 @@ or **Review**, with elapsed work time. The heading's help text includes the pend
 Use `s:open r:review` to find reviews, then `S` → **Oldest first** for arrival
 order. Hierarchy continues to follow dependencies.
 
+### Highlight work statuses
+
+Choose the labels you want to spot at a glance. Use the names shown in the
+heading, including capitals. Project-defined labels work the same way.
+
+```emacs-lisp
+(use-package isled
+  :custom
+  (isled-highlighted-statuses '("Review" "Question" "Integration"))
+  (isled-status-face-overrides '(("Question" . (:underline t)))))
+```
+
+All three labels appear in bold. **Question** also gets an underline. The
+timer keeps its usual face. To use your theme’s warning color for the group,
+add this to the same declaration:
+
+```emacs-lisp
+:custom-face
+(isled-highlighted-status ((t (:inherit warning :weight bold))))
+```
+
+After evaluating new settings, press **`g`** in an open ledger to refresh it.
+
 ### Read the history
 
 **Work history** opens the question, numbered sessions, clock status and total.

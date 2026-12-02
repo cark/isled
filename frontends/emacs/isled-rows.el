@@ -15,6 +15,7 @@
 
 (require 'cl-lib)
 (require 'isled-snapshot)
+(require 'isled-presentation)
 
 (cl-defstruct isled-row
   issue index start heading-end content end heading-key (hidden t) heading-background fold materialized rich)
@@ -26,7 +27,7 @@
   "Capture the values used to render ISSUE's heading."
   (vector (isled-issue-title issue) (isled-issue-kind issue)
           (isled-issue-status issue) (isled-issue-ready issue)
-          (isled-work-data-label (isled-issue-work issue))
+          (isled-presentation-work-label (isled-issue-work issue))
           (and (isled-issue-work issue)
                (isled-work-data-question (isled-issue-work issue)))))
 
@@ -37,7 +38,8 @@
          (equal (aref key 1) (isled-issue-kind issue))
          (equal (aref key 2) (isled-issue-status issue))
          (eq (aref key 3) (isled-issue-ready issue))
-         (equal (aref key 4) (isled-work-data-label (isled-issue-work issue)))
+         (equal-including-properties (aref key 4)
+                                     (isled-presentation-work-label (isled-issue-work issue)))
          (equal (aref key 5) (and (isled-issue-work issue)
                                   (isled-work-data-question (isled-issue-work issue)))))))
 

@@ -118,10 +118,11 @@
               (when running (format " %02ds" (% seconds 60))))
     (format "%dm %02ds" (/ seconds 60) (% seconds 60))))
 
-(defun isled-work-data-label (work &optional now)
+(defun isled-work-data-label (work &optional now style-name)
   "Return a compact state and completed time for WORK.
 With NOW, include the running span at that time and always show its seconds.
-Without NOW, return stable text suitable for heading change detection."
+Without NOW, return stable text suitable for heading change detection.
+If supplied, call STYLE-NAME on the nonempty status name before display."
   (if (null work) ""
     (let* ((state (isled-work-data-state work))
            (label (or (isled-work-data-label-text work) (pcase state
@@ -136,7 +137,9 @@ Without NOW, return stable text suitable for heading change detection."
                       (isled-work-data-recorded-seconds work)))
            (timed (or running (> seconds 0))))
       (if (and (string-empty-p label) (not timed)) ""
-        (concat "  [" label (if (and timed (not (string-empty-p label))) " · " "")
+        (concat "  [" (if (and style-name (not (string-empty-p label)))
+                          (funcall style-name label) label)
+                (if (and timed (not (string-empty-p label))) " · " "")
                 (when timed (isled-work-data-duration seconds running)) "]")))))
 
 (provide 'isled-work-data)

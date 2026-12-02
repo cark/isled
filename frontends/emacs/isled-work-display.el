@@ -13,7 +13,7 @@
 ;;; Code:
 (require 'cl-lib)
 (require 'isled-windows)
-(require 'isled-work-data)
+(require 'isled-presentation)
 
 (defvar-local isled-work-display--overlays nil
   "Visible running rows mapped to their display overlays.")
@@ -45,12 +45,10 @@
     (let* ((overlay (or (and isled-work-display--overlays
                              (gethash row isled-work-display--overlays))
                         (make-overlay start end nil t)))
-           (label (propertize
-                   (isled-work-data-label (isled-issue-work (isled-row-issue row)) now)
-                   'face 'isled-issue-work-face)))
+           (label (isled-presentation-work-label (isled-issue-work (isled-row-issue row)) now)))
       (move-overlay overlay start end)
       (overlay-put overlay 'evaporate t)
-      (unless (equal label (overlay-get overlay 'display))
+      (unless (equal-including-properties label (overlay-get overlay 'display))
         (overlay-put overlay 'display label))
       overlay)))
 

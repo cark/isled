@@ -106,6 +106,38 @@
   "Face used for work state and time in an issue heading."
   :group 'isled)
 
+(defface isled-highlighted-status
+  '((t :weight bold))
+  "Shared face for selected work statuses in ledger headings."
+  :group 'isled)
+
+(defcustom isled-highlighted-statuses nil
+  "Work status names to display with the `isled-highlighted-status' face.
+Names match the displayed label exactly, including capitalization."
+  :type '(repeat string)
+  :group 'isled)
+
+(defcustom isled-status-face-overrides nil
+  "Faces for individual work status names in ledger headings.
+Each value is a face name or a face attribute list.  Its attributes take
+precedence over the shared highlight and the ordinary work face."
+  :type '(alist :key-type string :value-type (choice face (plist :value-type sexp)))
+  :group 'isled)
+
+(defun isled-presentation--status-name (name)
+  "Return NAME with its configured heading faces."
+  (let ((faces (when (member name isled-highlighted-statuses)
+                 '(isled-highlighted-status))))
+    (when-let ((override (cdr (assoc name isled-status-face-overrides))))
+      (push override faces))
+    (if faces (propertize name 'face faces) name)))
+
+(defun isled-presentation-work-label (work &optional now)
+  "Format the heading label for WORK, with optional live time NOW."
+  (let ((label (isled-work-data-label work now #'isled-presentation--status-name)))
+    (add-face-text-property 0 (length label) 'isled-issue-work-face t label)
+    label))
+
 (defface isled-expanded-body-face
   '((t :extend t))
   "Theme-aware background face used for expanded issue content.
