@@ -167,6 +167,11 @@ Changing Review to Clarification starts a new wait; changing only the question
 keeps the wait. Since measures the stay in a state; the work log measures time
 spent working.
 
+Use `isled list --paused --with-work` to see interrupted issues and their phases.
+For a mixed list, `isled list --work-state in-progress --with-work` shows
+**In progress** or **In progress · paused** beside each title. The work column
+uses your workflow’s display labels. When you include a path, it stays last.
+
 Ordinary listing keeps ID order. Omit `--limit` for all matches; zero returns
 none. The limit applies after every filter and text match. Default state filters use
 `not-queued`, `planning`, `prepared`, `queued`, `in-progress` and `awaiting-owner`.

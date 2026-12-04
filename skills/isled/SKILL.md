@@ -44,6 +44,7 @@ waiting, status, work state, owner-wait reason, kind, or tags. Use `search` only
 `--limit N` caps matching issues after all filtering and ordering. For example,
 `isled list --ready --work-state queued --oldest-first --limit 1` retrieves the
 oldest ready queued issue. `--work-reason review` selects the owner-review queue.
+Use `isled list --paused` for explicitly interrupted work. Add `--with-work` to a list to see each phase and pause marker.
 Put search options before the text snippets.
 `snapshot` and `frontend --stdin` are frontend wire interfaces; do not decode them merely to
 reproduce a `list` query.

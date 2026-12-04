@@ -30,7 +30,7 @@ pub enum Command {
     /// Allocate and add a Markdown issue.
     Add(AddArgs),
     /// List issues using composable filters.
-    List(FilterArgs),
+    List(ListArgs),
     /// Search complete issue records using literal Unicode text.
     Search(SearchArgs),
     /// Inspect one raw issue or several valid records in requested order.
@@ -179,6 +179,18 @@ pub struct FilterArgs {
     /// Return at most N issues after filtering and ordering.
     #[arg(long, value_name = "N")]
     pub limit: Option<usize>,
+}
+
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    #[command(flatten)]
+    pub filters: FilterArgs,
+    /// Select only issues with an explicit pause.
+    #[arg(long)]
+    pub paused: bool,
+    /// Append the work label and its pause marker before any path column.
+    #[arg(long)]
+    pub with_work: bool,
 }
 
 #[derive(Debug, Args)]

@@ -828,3 +828,48 @@ fn preparation_records_reject_running_clocks_and_owner_wait_children() {
             .success()
     );
 }
+
+#[test]
+fn list_shows_explicit_pauses_among_custom_phase_peers() {
+    let root = fixture();
+    run(&root, &["workflow", "init"]);
+    let path = root.path().join(".issues/workflow.toml");
+    let mut config = fs::read_to_string(&path).unwrap();
+    config.push_str("\n[states.verify]\nlabel='Verification'\nclock='manual'\n");
+    fs::write(path, config).unwrap();
+    for title in ["Interrupted", "Timing", "Backlog"] {
+        run(&root, &["add", title, "Work.", "--kind", "feature"]);
+    }
+    for id in ["1", "2", "3"] {
+        run(&root, &["work", "set", id, "verify"]);
+    }
+    for id in ["2", "3"] {
+        run(&root, &["work", "resume", id]);
+    }
+    run(&root, &["work", "pause", "2"]);
+    let list = |options: &[&str]| {
+        String::from_utf8(run(&root, &[&["list"][..], options].concat()).stdout).unwrap()
+    };
+    assert_eq!(
+        list(&["--paused", "--work-state", "verify", "--limit", "1"]),
+        "0002\topen\tfeature\tInterrupted\n"
+    );
+    let mixed = list(&["--with-work"]);
+    assert_eq!(
+        mixed
+            .lines()
+            .map(|line| line.rsplit('\t').next().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "Verification",
+            "Verification · paused",
+            "Verification",
+            "Not queued"
+        ]
+    );
+    let with_path = list(&["--paused", "--with-path", "--with-work"]);
+    assert!(with_path.starts_with("0002\topen\tfeature\tInterrupted\tVerification · paused\t"));
+    assert!(with_path.trim_end().ends_with("0002-interrupted.md"));
+    run(&root, &["work", "resume", "2"]);
+    assert!(list(&["--paused"]).is_empty());
+}

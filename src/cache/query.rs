@@ -40,6 +40,13 @@ impl Summary {
         &self.kind
     }
     pub fn render(&self, path: Option<&[u8]>) -> Vec<u8> {
+        self.render_with_work(path, None)
+    }
+    pub fn render_with_work(
+        &self,
+        path: Option<&[u8]>,
+        workflow: Option<&crate::workflow::Workflow>,
+    ) -> Vec<u8> {
         let mut bytes = format!(
             "{}\t{}\t{}\t{}",
             self.id,
@@ -48,6 +55,18 @@ impl Summary {
             self.title.as_str()
         )
         .into_bytes();
+        if let Some(workflow) = workflow {
+            let label = workflow.label(&self.work.state, self.work.reason.as_deref());
+            bytes.push(b'\t');
+            bytes.extend_from_slice(if label.is_empty() {
+                b"Not queued"
+            } else {
+                label.as_bytes()
+            });
+            if self.work.paused_since.is_some() {
+                bytes.extend_from_slice(" · paused".as_bytes());
+            }
+        }
         if let Some(path) = path {
             bytes.push(b'\t');
             bytes.extend_from_slice(path);
@@ -65,9 +84,20 @@ const HAS_ACTIVE_WAIT: &str =
 impl Cache<'_> {
     /// Select and order metadata; callers cap only after their additional matching.
     pub fn summaries(&self, filters: &Filters) -> Result<Vec<Summary>, CacheError> {
+        self.list_summaries(filters, false)
+    }
+
+    pub fn list_summaries(
+        &self,
+        filters: &Filters,
+        paused_only: bool,
+    ) -> Result<Vec<Summary>, CacheError> {
         let mut sql = format!(
             "SELECT i.id,i.filename,i.title,i.status,i.kind,(i.status='open' AND NOT {HAS_ACTIVE_WAIT}),i.work_state,i.work_reason,i.work_question,i.work_seconds,i.work_started,i.work_since,i.work_paused FROM issues i WHERE i.error IS NULL"
         );
+        if paused_only {
+            sql.push_str(" AND i.work_paused IS NOT NULL");
+        }
         let mut values = Vec::<Value>::new();
         if let Some(status) = filters.status {
             sql.push_str(" AND i.status=?");
