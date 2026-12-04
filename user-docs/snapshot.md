@@ -36,8 +36,8 @@ trailing hyphen. The field is required by the current frontend.
 
 ### Work
 
-`work` contains `state`, nullable `reason`, `question` and UTC `since`, completed
-`recorded_seconds`, nullable `running_since`, and `spans`. Each span contains
+`work` contains `state`, nullable `reason`, `question` and UTC `since`, optional UTC
+`paused_since`, completed `recorded_seconds`, nullable `running_since`, and `spans`. Each span contains
 `started`, nullable `stopped` and `activity`.
 
 Missing tracking becomes Not queued, zero seconds and an empty history. Since

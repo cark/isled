@@ -18,7 +18,9 @@ pub enum WorkAction {
         timed: bool,
         activity: WorkActivity,
     },
-    Pause,
+    Pause {
+        clockable: bool,
+    },
     Resume(WorkActivity),
     Set {
         state: WorkState,
@@ -46,6 +48,7 @@ pub fn work_update(
         return Err(MutationError::ClosedWork);
     }
     let old_log = document.work_log.clone();
+    let old_phase = document.issue.work_state.clone();
     match action {
         WorkAction::Plan | WorkAction::Prepare | WorkAction::Queue => {
             document.work_log.stop(at)?;
@@ -100,7 +103,10 @@ pub fn work_update(
             }
             transition(&mut document.issue.work_state, state.clone(), at);
         }
-        WorkAction::Pause => {
+        WorkAction::Pause { clockable } => {
+            if *clockable || document.work_log.active().is_some() {
+                document.issue.paused_since.get_or_insert(at);
+            }
             document.work_log.stop(at)?;
         }
         WorkAction::AwaitOwner(wait) => {
@@ -117,6 +123,14 @@ pub fn work_update(
         WorkAction::CorrectStop { span, stopped } => {
             document.work_log.correct_stop(span.get() - 1, *stopped)?;
         }
+    }
+    if document.work_log.active().is_some()
+        || !match (&old_phase, &document.issue.work_state) {
+            (Some(old), Some(new)) => old.same_phase(new),
+            _ => false,
+        }
+    {
+        document.issue.paused_since = None;
     }
     if old_log != document.work_log {
         document.work_log_source = None;

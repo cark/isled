@@ -110,7 +110,18 @@ fn timed_work_pauses_resumes_and_waits_without_counting_idle_time() {
         &root,
         &["work", "pause", "1", "--at", "2026-10-06 09:30:00"],
     );
+    let cached = request(
+        &root,
+        "frontend",
+        json!({"schema_version":6, "mode":"refresh"}),
+    );
+    assert_eq!(
+        cached["view"]["issues"][0]["work"]["paused_since"],
+        "2026-10-06 09:30:00"
+    );
     let paused = source(&root);
+    assert!(paused.contains("  - **Paused since:** 2026-10-06 09:30:00"));
+    assert_eq!(report(&root)["paused_since"], "2026-10-06 09:30:00");
     run(
         &root,
         &["work", "pause", "1", "--at", "2026-10-06 09:40:00"],
@@ -775,7 +786,7 @@ fn preparation_filters_completion_and_fifo_survive_cache_rebuild() {
         let version: i64 = db
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 9);
+        assert_eq!(version, 10);
     }
 }
 

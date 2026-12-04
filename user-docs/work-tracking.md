@@ -43,7 +43,11 @@ isled list --work-state integration --oldest-first
 Entering a manual state leaves the clock stopped until someone starts work.
 Use `auto` to start a span on entry or `off` for an untimed state.
 Changing state or reason ends the previous span. Pause and resume keep the
-issue’s place in its queue.
+issue’s place in its queue. An explicit pause marks the current phase and
+records when work stopped. An idle clock alone leaves the phase unmarked.
+Resume clears the mark and starts a new span in the same phase. Changing
+phase or closing the issue also clears the mark. Older CLI versions cannot read
+a record that carries the new pause marker. Existing records need no migration.
 
 A state can also offer reasons. If you define reasons, select one on entry:
 

@@ -37,6 +37,7 @@ pub fn close_issue(
         document.work_log_source = None;
     }
     document.issue.work_state = None;
+    document.issue.paused_since = None;
     document.issue.status = Status::Closed;
     document.issue.tags.retain(|tag| !tag.is_priority());
     if let Some(outcome) = outcome {

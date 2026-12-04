@@ -66,7 +66,7 @@ impl Cache<'_> {
     /// Select and order metadata; callers cap only after their additional matching.
     pub fn summaries(&self, filters: &Filters) -> Result<Vec<Summary>, CacheError> {
         let mut sql = format!(
-            "SELECT i.id,i.filename,i.title,i.status,i.kind,(i.status='open' AND NOT {HAS_ACTIVE_WAIT}),i.work_state,i.work_reason,i.work_question,i.work_seconds,i.work_started,i.work_since FROM issues i WHERE i.error IS NULL"
+            "SELECT i.id,i.filename,i.title,i.status,i.kind,(i.status='open' AND NOT {HAS_ACTIVE_WAIT}),i.work_state,i.work_reason,i.work_question,i.work_seconds,i.work_started,i.work_since,i.work_paused FROM issues i WHERE i.error IS NULL"
         );
         let mut values = Vec::<Value>::new();
         if let Some(status) = filters.status {
@@ -154,7 +154,7 @@ impl Cache<'_> {
 
     pub(super) fn summary(&self, id: IssueId) -> Result<Summary, CacheError> {
         let sql = format!(
-            "SELECT i.id,i.filename,i.title,i.status,i.kind,(i.status='open' AND NOT {HAS_ACTIVE_WAIT}),i.work_state,i.work_reason,i.work_question,i.work_seconds,i.work_started,i.work_since FROM issues i WHERE i.id=?1 AND i.error IS NULL"
+            "SELECT i.id,i.filename,i.title,i.status,i.kind,(i.status='open' AND NOT {HAS_ACTIVE_WAIT}),i.work_state,i.work_reason,i.work_question,i.work_seconds,i.work_started,i.work_since,i.work_paused FROM issues i WHERE i.id=?1 AND i.error IS NULL"
         );
         let mut statement = self.connection.prepare(&sql)?;
         let mut rows = statement.query([id.get()])?;
@@ -231,19 +231,21 @@ fn decode_work(row: &rusqlite::Row<'_>) -> Result<crate::work_wire::WorkSummary,
     if let Some(q) = &question {
         OwnerQuestion::parse(q).map_err(|e| CacheError::Corrupt(e.to_string()))?;
     }
-    let running: Option<String> = row.get(10)?;
-    let running = running
-        .map(|value| value.parse())
-        .transpose()
-        .map_err(|e: crate::work_log::WorkLogError| CacheError::Corrupt(e.to_string()))?;
+    let time = |column: usize| {
+        row.get::<_, Option<String>>(column)?
+            .map(|value| value.parse())
+            .transpose()
+            .map_err(|e: crate::work_log::WorkLogError| CacheError::Corrupt(e.to_string()))
+    };
+    let running = time(10)?;
     if running.is_some() && state == WorkStateKind::NotQueued {
         return Err(CacheError::Corrupt("invalid cached running clock".into()));
     }
-    let since: Option<String> = row.get(11)?;
-    let since = since
-        .map(|value| value.parse())
-        .transpose()
-        .map_err(|e: crate::work_log::WorkLogError| CacheError::Corrupt(e.to_string()))?;
+    let paused = time(12)?;
+    if paused.is_some() && (running.is_some() || state == WorkStateKind::NotQueued) {
+        return Err(CacheError::Corrupt("invalid cached pause".into()));
+    }
+    let since = time(11)?;
     if since.is_some() && state == WorkStateKind::NotQueued {
         return Err(CacheError::Corrupt(
             "not-queued issue has a cached entry time".into(),
@@ -257,5 +259,6 @@ fn decode_work(row: &rusqlite::Row<'_>) -> Result<crate::work_wire::WorkSummary,
             .map_err(|_| CacheError::Corrupt("negative cached work time".into()))?,
         running,
         since,
+        paused,
     ))
 }

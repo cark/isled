@@ -1,4 +1,4 @@
-PRAGMA user_version = 9;
+PRAGMA user_version = 10;
 CREATE TABLE cache_state (
     singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
     directory_seconds INTEGER,
@@ -15,7 +15,7 @@ CREATE TABLE issues (
     error TEXT,
     content_hash INTEGER,
     work_state TEXT NOT NULL DEFAULT 'not-queued',
-    work_reason TEXT, work_question TEXT, work_since TEXT,
+    work_reason TEXT, work_question TEXT, work_since TEXT,work_paused TEXT,
     work_seconds INTEGER NOT NULL DEFAULT 0 CHECK(work_seconds >= 0),
     work_started TEXT,
     CHECK(error IS NOT NULL OR

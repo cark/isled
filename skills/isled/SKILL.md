@@ -74,7 +74,7 @@ default; `--no-clock` selects In progress without timing. Use `work show --json`
 for state, owner questions and spans. Read live `help work` before transitions.
 For a customized ledger, read `workflow show --json` to discover its states,
 reasons, prompts and clock policies. Use `work set ID STATE` to enter a state,
-`work resume ID` to time work in place and `work pause ID` at handoff. A manual
+`work resume ID` to time work in place and `work pause ID` when work actually stops. Pause keeps the phase visible and records when the interruption began. A manual
 state can hold an issue while it waits. Resume its clock when someone starts work.
 `work start ID` selects In progress, so use Resume to keep the project state.
 

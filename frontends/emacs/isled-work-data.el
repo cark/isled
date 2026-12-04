@@ -20,7 +20,7 @@
 
 (cl-defstruct (isled-work-data (:constructor isled-work-data-create))
   "Validated work summary with an optional complete span history."
-  (state "not-queued") label-text reason question since (recorded-seconds 0) running-since spans)
+  (state "not-queued") label-text reason question since (recorded-seconds 0) running-since spans paused-since)
 
 (cl-defstruct (isled-work-span (:constructor isled-work-span-create))
   "One validated UTC work span."
@@ -57,9 +57,11 @@
          (question (isled-work-data--field wire 'question))
          (since (isled-work-data--field wire 'since))
          (seconds (isled-work-data--field wire 'recorded_seconds))
+         (paused (when (assq 'paused_since wire) (isled-work-data--field wire 'paused_since)))
          (running (isled-work-data--field wire 'running_since)))
     (unless (and (isled-work-data--id-p state)
                  (or (null (assq 'label wire)) (stringp (alist-get 'label wire)))
+                 (or (null paused) (and (null running) (not (equal state "not-queued"))))
                  (natnump seconds)
                  (or (null reason) (and (isled-work-data--id-p reason)
                                         (not (equal state "not-queued"))))
@@ -72,6 +74,7 @@
     (let ((work (isled-work-data-create
                  :state state :label-text (alist-get 'label wire) :reason reason :question question
                  :since (and since (isled-work-data--time since))
+                 :paused-since (and paused (isled-work-data--time paused))
                  :recorded-seconds seconds
                  :running-since (and running (isled-work-data--time running)))))
       (when complete
@@ -139,6 +142,7 @@ If supplied, call STYLE-NAME on the nonempty status name before display."
       (if (and (string-empty-p label) (not timed)) ""
         (concat "  [" (if (and style-name (not (string-empty-p label)))
                           (funcall style-name label) label)
+                (when (isled-work-data-paused-since work) " · paused")
                 (if (and timed (not (string-empty-p label))) " · " "")
                 (when timed (isled-work-data-duration seconds running)) "]")))))
 

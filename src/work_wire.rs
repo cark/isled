@@ -14,6 +14,8 @@ pub struct WorkSummary {
     pub question: Option<String>,
     pub since: Option<String>,
     pub recorded_seconds: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paused_since: Option<String>,
     pub running_since: Option<String>,
 }
 impl WorkSummary {
@@ -23,6 +25,7 @@ impl WorkSummary {
     pub(crate) fn new(issue: &Issue, log: &WorkLog) -> Self {
         let wait = issue.work_state().and_then(|state| state.owner_wait());
         Self {
+            paused_since: issue.paused_since.map(|at| at.to_string()),
             label: None,
             state: issue.work_state_kind().as_str().into(),
             reason: wait.map(|wait| wait.reason().to_owned()),
@@ -46,9 +49,11 @@ impl WorkSummary {
         recorded_seconds: u64,
         running_since: Option<WorkTime>,
         since: Option<WorkTime>,
+        paused_since: Option<WorkTime>,
     ) -> Self {
         Self {
             label: None,
+            paused_since: paused_since.map(|at| at.to_string()),
             state: state.as_str().into(),
             reason,
             question,

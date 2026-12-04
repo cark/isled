@@ -94,7 +94,7 @@ pub struct Change {
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WarningTarget {
-    Issue { issue: SummaryData },
+    Issue { issue: Box<SummaryData> },
     Problem { problem: Problem },
 }
 

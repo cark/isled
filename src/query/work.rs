@@ -39,6 +39,9 @@ impl WorkReport {
         if let Some(since) = &summary.since {
             text.push_str(&format!("Since (UTC): {since}\n"));
         }
+        if let Some(at) = &summary.paused_since {
+            text.push_str(&format!("Paused since (UTC): {at}\n"));
+        }
         if let Some(reason) = &summary.reason {
             text.push_str(&format!("Reason: {reason}\n"));
         }

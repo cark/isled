@@ -322,7 +322,7 @@ Prepared does not imply dependency readiness or permission to begin.
 | Queue | Mark the issue for later; no timer runs. |
 | Start in progress | Move to In progress and start timing. |
 | Resume clock | Start timing in the current state if it allows a clock. |
-| Pause clock | Stop timing and keep the current state. |
+| Pause clock | Mark the current phase paused and stop timing. |
 | Start without timing | Track the state alone, stopping any running timer. |
 | Not queued | Remove the current work state and stop timing; keep history. |
 
@@ -332,7 +332,7 @@ with Start to name an activity such as Implementation or Testing.
 
 While timing, the heading counts up about once a second, including earlier
 sessions: **In progress · 1h 02m 09s**. Pausing returns to the compact completed-time
-display. Start without timing keeps the heading still.
+display, for example **Verification · paused · 28m 46s**. Resume keeps the phase and accumulated time. Start without timing keeps the heading still.
 
 ### Hand work over
 

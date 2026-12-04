@@ -83,6 +83,16 @@
                  (funcall callback (isled-command-result-create :status 1 :stdout "" :stderr "Rejected")))))
       (isled-work-start))))
 
+(ert-deftest isled-work-explicit-pause-keeps-the-phase-visible ()
+  (let ((wire (copy-tree (isled-work-test--wire))))
+    (setf (alist-get 'label wire) "Verification"
+          (alist-get 'running_since wire) :json-null)
+    (should (equal (isled-work-data-label (isled-work-data-decode wire))
+                   "  [Verification · 30m 00s]"))
+    (setf (alist-get 'paused_since wire) "2026-10-06 09:30:00")
+    (should (equal (isled-work-data-label (isled-work-data-decode wire))
+                   "  [Verification · paused · 30m 00s]"))))
+
 (ert-deftest isled-work-heading-updates-when-state-changes ()
   (let* ((issue (isled-issue-create :id "0042" :status "open" :ready t :kind "feature" :title "Work"))
          (row (make-isled-row :issue issue :heading-key (isled-rows-heading-key issue))))

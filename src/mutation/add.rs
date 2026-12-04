@@ -24,6 +24,7 @@ pub fn add_record_validated(
             kind: kind.clone(),
             created: created.clone(),
             work_state: None,
+            paused_since: None,
             tags: tags.to_vec(),
             waits: Vec::new(),
             blocking: Vec::new(),

@@ -93,7 +93,15 @@ pub(crate) fn run(
         WorkCommand::Prepare(args) => (args, set("prepared", None, None, None, None)?),
         WorkCommand::Queue(args) => (args, set("queued", None, None, None, None)?),
         WorkCommand::Unqueue(args) => (args, WorkAction::Unqueue),
-        WorkCommand::Pause(args) => (args, WorkAction::Pause),
+        WorkCommand::Pause(args) => {
+            let id = parse_issue_id(&args.id)?;
+            let records = lock.read_issue_records(id)?;
+            let report = isled::query::work_report(&records, id, time(args.at.as_deref())?)?;
+            let clockable = workflow
+                .state(&report.work.summary.state)
+                .is_ok_and(|state| !matches!(state.clock, isled::workflow::Clock::Off));
+            (args, WorkAction::Pause { clockable })
+        }
         WorkCommand::Start(args) => (
             args.target,
             set(

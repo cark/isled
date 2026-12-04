@@ -18,7 +18,7 @@ pub enum WorkCommand {
     Unqueue(WorkAtArgs),
     /// Start or resume work, timing by default.
     Start(WorkStartArgs),
-    /// Stop timing, leaving the work state unchanged.
+    /// Mark the current clockable phase paused and stop timing.
     Pause(WorkAtArgs),
     /// Resume timing in the current work state.
     Resume(WorkAtArgs),

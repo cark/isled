@@ -117,7 +117,9 @@ same field. Its reason and required text, when configured, use Reason and Questi
 
 Since follows Reason and Question when present. It uses UTC
 `YYYY-MM-DD HH:MM:SS`; missing Since means unknown age. Closed issues have no
-current Work state. Not queued cannot have Since. The state’s clock policy controls whether a span can run. Completed spans
+current Work state. Not queued cannot have Since. The state’s clock policy controls
+whether a span can run. An explicit pause adds a UTC `Paused since` child as the
+last field of the phase. Resume removes it. Completed spans
 remain valid when the workflow changes.
 
 Since changes on a real state or owner-wait-reason transition. Repeating an

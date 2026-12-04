@@ -99,6 +99,9 @@ fn review_handoff_times_only_active_work_and_preserves_history_after_retirement(
         true,
     );
     assert!(report()["running_since"].is_null());
+    assert!(report()["paused_since"].is_null());
+    run(&["work", "pause", "1", "--at", "2026-10-01 09:05:00"], true);
+    assert_eq!(report()["paused_since"], "2026-10-01 09:05:00");
     run(
         &["work", "resume", "1", "--at", "2026-10-01 10:00:00"],
         true,
@@ -108,6 +111,7 @@ fn review_handoff_times_only_active_work_and_preserves_history_after_retirement(
         true,
     );
     run(&["work", "pause", "1", "--at", "2026-10-01 10:03:00"], true);
+    assert_eq!(report()["paused_since"], "2026-10-01 10:03:00");
     assert_eq!(report()["since"], "2026-10-01 09:00:00");
     assert_eq!(report()["recorded_seconds"], 180);
     run(
@@ -130,6 +134,7 @@ fn review_handoff_times_only_active_work_and_preserves_history_after_retirement(
         ],
         true,
     );
+    assert!(report()["paused_since"].is_null());
     assert_eq!(report()["running_since"], "2026-10-01 11:00:00");
     assert!(
         run(

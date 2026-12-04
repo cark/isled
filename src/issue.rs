@@ -31,6 +31,7 @@ pub struct Issue {
     pub(crate) status: Status,
     pub(crate) kind: Name,
     pub(crate) created: CreatedDate,
+    pub(crate) paused_since: Option<crate::work_log::WorkTime>,
     pub(crate) work_state: Option<WorkState>,
     pub(crate) tags: Vec<Tag>,
     pub(crate) waits: Vec<WaitRelation>,

@@ -259,7 +259,7 @@ fn warning_target(
 ) -> Result<Option<WarningTarget>, CacheError> {
     if let Some(issue) = cache.frontend_summary(id)? {
         Ok(Some(WarningTarget::Issue {
-            issue: SummaryData::new(cache.root(), &issue, workflow)?,
+            issue: Box::new(SummaryData::new(cache.root(), &issue, workflow)?),
         }))
     } else {
         Ok(problem(cache, id)?.map(|problem| WarningTarget::Problem { problem }))

@@ -50,6 +50,9 @@ impl RecordDocument {
         let sections = split_document(bytes)?;
         let metadata = parse_metadata(sections.metadata)?;
         let work_log = work::parse_log(sections.work_log, metadata.work_state.as_ref())?;
+        if metadata.paused_since.is_some() && work_log.active().is_some() {
+            return Err(RecordError::InvalidWorkState);
+        }
         Ok(Self {
             work_log,
             work_log_source: sections.work_log.map(Vec::from),
@@ -72,6 +75,9 @@ impl RecordDocument {
         )
         .into_bytes();
         work::render_state(&mut output, issue.work_state.as_ref());
+        if let Some(at) = issue.paused_since {
+            output.extend_from_slice(format!("  - **Paused since:** {at}\n").as_bytes());
+        }
         if !issue.tags.is_empty() {
             output.extend_from_slice(b"- **Tags:** ");
             for (index, tag) in issue.tags.iter().enumerate() {
@@ -268,6 +274,7 @@ struct Metadata {
     status: Status,
     kind: Name,
     created: CreatedDate,
+    paused_since: Option<crate::work_log::WorkTime>,
     work_state: Option<crate::issue::WorkState>,
     tags: Vec<Tag>,
     waits: Vec<WaitRelation>,
@@ -283,6 +290,7 @@ impl Metadata {
             status: self.status,
             kind: self.kind,
             created: self.created,
+            paused_since: self.paused_since,
             work_state: self.work_state,
             tags: self.tags,
             waits: self.waits,
@@ -307,6 +315,23 @@ fn parse_metadata(bytes: &[u8]) -> Result<Metadata, RecordError> {
     let mut blocking = Vec::new();
     let mut index = 3;
     let work_state = work::parse_state(&lines, &mut index)?;
+    let paused_since = if let Some(value) = lines
+        .get(index)
+        .and_then(|line| line.strip_prefix(b"  - **Paused since:** "))
+    {
+        if work_state.is_none() {
+            return Err(RecordError::InvalidWorkState);
+        }
+        index += 1;
+        Some(
+            std::str::from_utf8(value)
+                .ok()
+                .and_then(|text| text.parse().ok())
+                .ok_or(RecordError::InvalidWorkState)?,
+        )
+    } else {
+        None
+    };
     if status == Status::Closed && work_state.is_some() {
         return Err(RecordError::InvalidWorkState);
     }
@@ -367,6 +392,7 @@ fn parse_metadata(bytes: &[u8]) -> Result<Metadata, RecordError> {
         kind,
         created,
         work_state,
+        paused_since,
         tags,
         waits,
         blocking,

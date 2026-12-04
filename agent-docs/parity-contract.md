@@ -299,3 +299,8 @@ spans independently of display labels. Renaming a label changes the frontend
 view and detail hashes on refresh. Cache schema 9 rebuilds the disposable
 projection to support arbitrary IDs. The paired 0.39.0 frontend accepts
 configured IDs and uses the additive work label.
+
+Explicit pauses store an optional UTC `Paused since` child. Existing records
+need no migration. Use the updated CLI while a pause marker is present.
+Resume or leave the phase before using an older CLI. Work projections expose
+an optional `paused_since` timestamp. Cache schema 10 rebuilds this projection.

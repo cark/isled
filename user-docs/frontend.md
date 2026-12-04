@@ -102,7 +102,7 @@ null when it matches the supplied hash, otherwise an object with:
 
 - `issues`: summaries in the requested order (ascending ID by default) containing `id`, `status`, `ready`, `kind`,
   encoded `title`, encoded `path`, and `work` with `state`, nullable `reason`
-  and `question`, nullable UTC `since`, completed `recorded_seconds` and nullable `running_since`.
+  and `question`, nullable UTC `since`, optional UTC `paused_since`, completed `recorded_seconds` and nullable `running_since`.
   Complete detail issues also contain `work.spans`; see [work tracking](work-tracking.md#files-and-agent-data).
 - `unavailable`: ledger-wide unreadable entries, with `id`, encoded `path`, and
   actual `error`, including files outside the filter.
