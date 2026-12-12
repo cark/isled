@@ -83,7 +83,10 @@
    ["Conflict / help"
     ("n" "Next error" isled-editor-next-error :transient nil)
     ("d" "Compare saved version" isled-editor-compare :transient nil)
-    ("o" "Confirm overwrite" isled-editor-overwrite :transient nil)
+    ("r" "Reload alongside draft" isled-editor-reload-alongside
+     :if (lambda () isled-editor-conflict) :transient nil)
+    ("o" "Confirm overwrite" isled-editor-overwrite
+     :if isled-editor-can-overwrite-p :transient nil)
     ("q" "Dismiss help" transient-quit-one)]]
   [:hide (lambda () t)
          ("C-<backtab>" "Previous field" isled-editor-previous-field)
@@ -134,6 +137,7 @@
       (with-current-buffer buffer
         (when (equal (isled-editor-record-status isled-editor-record) "closed")
           (user-error "Issue is already closed"))
+        (unless isled-editor-closing (setq isled-editor-compared-version nil))
         (setq isled-editor-closing t)
         (unless isled-editor-busy (cl-incf isled-editor-generation))
         (isled-editor-form-closing-status)
@@ -166,8 +170,44 @@
         (goto-char (widget-field-start (cdr (assoc "title" isled-editor-fields))))))
     buffer))
 
-(defun isled-editor-load (id)
-  "Load saved ID into the current draft without overwriting later typing."
+(defun isled-editor-reload-alongside ()
+  "Reload the saved issue while keeping the local draft in a read-only window."
+  (interactive nil isled-editor-mode)
+  (unless (and isled-editor-record isled-editor-conflict)
+    (user-error "No conflicting draft to keep"))
+  (isled-editor-load (isled-editor-record-id isled-editor-record) (selected-window)))
+
+(defun isled-editor-keep-draft (window id)
+  "Keep the local draft for ID next to WINDOW before replacing its fields.
+Return nil if the editor moved or there is no room for a second window."
+  (let* ((snapshot (isled-editor-form-copy))
+         (other (and (window-live-p window)
+                     (eq (window-buffer window) (current-buffer))
+                     (or (and (>= (window-body-width window) 140)
+                              (ignore-errors (split-window window nil 'right)))
+                         (ignore-errors (split-window window nil 'below))
+                         (ignore-errors (split-window window nil 'right))))))
+    (if (not other)
+        (progn (message "Could not split the editor window. Draft kept unchanged.") nil)
+      (let ((copy (generate-new-buffer (format "*isled draft %s*" id))))
+        (with-current-buffer copy
+          (insert (car snapshot))
+          (goto-char (cdr snapshot))
+          (special-mode)
+          (setq-local header-line-format
+                      (format " Your draft #%s · Read only · q to dismiss" id))
+          (setq-local truncate-lines nil truncate-partial-width-windows nil word-wrap t)
+          (use-local-map (copy-keymap special-mode-map))
+          (local-set-key (kbd "q") #'kill-buffer-and-window)
+          (add-hook 'kill-buffer-query-functions
+                    (lambda () (yes-or-no-p "Discard this copy of your unsaved draft? ")) nil t)
+          (set-buffer-modified-p nil))
+        (set-window-buffer other copy)
+        t))))
+
+(defun isled-editor-load (id &optional alongside)
+  "Load saved ID without overwriting later typing.
+If ALONGSIDE is a window, preserve the draft beside it before reloading."
   (when isled-editor-busy (user-error "An editor operation is pending"))
   (let ((buffer (current-buffer)) (generation isled-editor-generation))
     (setq isled-editor-busy t)
@@ -179,10 +219,12 @@
          (with-current-buffer buffer
            (setq isled-editor-busy nil buffer-read-only nil)
            (if (eq (alist-get 'ok response) t)
-               (when (= generation isled-editor-generation)
+               (when (and (= generation isled-editor-generation)
+                          (or (not alongside) (isled-editor-keep-draft alongside id)))
                  (setq isled-editor-record
                        (alist-get 'record response)
-                       isled-editor-conflict nil isled-editor-uncertain nil
+                       isled-editor-conflict nil isled-editor-compared-version nil
+                       isled-editor-uncertain nil
                        isled-editor-disk-error nil isled-editor-save-failed nil)
                  (when (equal (isled-editor-record-status isled-editor-record) "closed")
                    (setq isled-editor-closing nil))
@@ -201,12 +243,20 @@
         (run-with-idle-timer isled-editor-validation-delay nil
                             #'isled-editor-validate-buffer (current-buffer))))
 
+(defun isled-editor-note-conflict (response)
+  "Make comparison and recovery actions available for a conflicting RESPONSE."
+  (when (member (alist-get 'code response) '("conflict" "reload_required"))
+    (setq isled-editor-conflict (alist-get 'current response))
+    (force-mode-line-update)))
+
 (defun isled-editor-validate-buffer (buffer)
   "Validate BUFFER without publishing or interrupting its author."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (unless (or isled-editor-busy isled-editor-validating isled-editor-uncertain)
-        (let ((generation isled-editor-generation))
+        (let ((generation isled-editor-generation)
+              (baseline isled-editor-record)
+              (conflict isled-editor-conflict))
           (setq isled-editor-validating t)
           (isled-editor-request
            isled-editor-root "validate" isled-editor-record (isled-editor-form-submission)
@@ -214,10 +264,13 @@
              (when (buffer-live-p buffer)
                (with-current-buffer buffer
                  (setq isled-editor-validating nil)
-                 (if (or (/= generation isled-editor-generation) isled-editor-busy)
+                 (if (or (/= generation isled-editor-generation) isled-editor-busy
+                         (not (eq baseline isled-editor-record))
+                         (not (eq conflict isled-editor-conflict)))
                      (setq isled-editor-timer
                            (run-with-idle-timer isled-editor-validation-delay nil
                                                #'isled-editor-validate-buffer buffer))
+                   (isled-editor-note-conflict response)
                    (isled-editor-form-errors (alist-get 'errors response))))))
            isled-editor-closing))))))
 
@@ -248,7 +301,8 @@
                (progn
                  (setq isled-editor-record
                        (alist-get 'record response)
-                       isled-editor-conflict nil isled-editor-disk-error nil
+                       isled-editor-conflict nil isled-editor-compared-version nil
+                       isled-editor-disk-error nil
                        isled-editor-save-failed nil isled-editor-closing nil)
                  (rename-buffer (format "*isled edit %s*" (isled-editor-record-id isled-editor-record)) t)
                  (when (buffer-live-p isled-editor-origin)
@@ -260,9 +314,7 @@
                               (eq (window-buffer window) buffer))
                      (isled-editor-return)))
                  (when-let ((warning (alist-get 'warning response))) (message "%s" warning)))
-             (when (equal (alist-get 'code response) "conflict")
-               (setq isled-editor-conflict
-                     (alist-get 'current response)))
+             (isled-editor-note-conflict response)
              (when (member (alist-get 'code response) '("publication" "transport"))
                (setq isled-editor-uncertain t)
                (message "Save may have changed the ledger; inspect before retrying"))
@@ -300,29 +352,98 @@
       (isled-editor-form-render (isled-editor-empty-draft))
       (set-buffer-modified-p nil))))
 
+(defun isled-editor-can-overwrite-p ()
+  "Return non-nil when Compare showed the current conflict version."
+  (and isled-editor-conflict isled-editor-compared-version
+       (equal isled-editor-compared-version
+              (isled-editor-record-version isled-editor-conflict))))
+
 (defun isled-editor-overwrite ()
-  "Confirm replacing the saved version returned by the last conflict."
+  "Confirm replacing only the saved version shown by Compare."
   (interactive)
   (unless isled-editor-conflict (user-error "No conflicting saved version to overwrite"))
-  (when (yes-or-no-p "Overwrite newer saved edits with this draft? ")
-    (isled-editor-save nil isled-editor-conflict)))
+  (when (isled-editor-reload-required-p)
+    (user-error "Use Reload alongside draft to keep your edits"))
+  (unless (isled-editor-can-overwrite-p)
+    (user-error "Compare the latest saved version before overwriting"))
+  ;; A file notification can replace the conflict while the prompt is open.
+  (let ((reviewed isled-editor-conflict))
+    (when (yes-or-no-p (if isled-editor-closing
+                          "Overwrite and close this issue, clearing its work state and question? "
+                        "Overwrite the compared version with this draft? "))
+      (isled-editor-save nil reviewed))))
+
+(defun isled-editor-insert-diff (saved draft)
+  "Insert a unified diff of SAVED and DRAFT, returning non-nil for a real hunk."
+  (when (and (not (equal saved draft)) (executable-find diff-command))
+    (let ((output (current-buffer))
+          (coding-system-for-read 'utf-8-unix)
+          (coding-system-for-write 'utf-8-unix))
+      (let ((file (make-temp-file "isled-saved-" nil nil saved)))
+        (unwind-protect
+            (and (with-temp-buffer
+                   (insert draft)
+                   (eq 1 (call-process-region (point-min) (point-max) diff-command
+                                              nil output nil "-u" "-L" "Saved version"
+                                              "-L" "Your draft" file "-")))
+                 (save-excursion
+                   (goto-char (point-min))
+                   (re-search-forward "^@@ " nil t)))
+          (delete-file file))))))
+
+(defun isled-editor-comparison-buffer (record draft)
+  "Show saved RECORD and DRAFT as a unified diff, or plain text without diff."
+  (unless (and (buffer-live-p isled-editor-comparison)
+               (not (buffer-modified-p isled-editor-comparison))
+               (not (buffer-local-value 'buffer-file-name isled-editor-comparison)))
+    (setq isled-editor-comparison
+          (generate-new-buffer (format "*Isled comparison: %s*" (buffer-name)))))
+  (let ((buffer isled-editor-comparison)
+        (saved (isled-editor-form-text (isled-editor-record-draft record)))
+        (work (isled-editor-record-work record))
+        (closing isled-editor-closing))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (if (isled-editor-insert-diff saved draft)
+            (diff-mode)
+          (erase-buffer)
+          (special-mode)
+          (if (equal saved draft)
+              (insert "The editable fields are identical.\n\n" saved)
+            (insert "Saved version\n\n" saved "\nYour draft\n\n" draft)))
+        (goto-char (point-min))
+        ;; Work is outside the editable fields. Closing will clear a hold.
+        (when work
+          (insert "Saved #" (isled-editor-record-id record) " · "
+                  (capitalize (isled-editor-record-status record))
+                  (isled-work-data-label work (current-time)) "\n")
+          (when-let ((question (isled-work-data-question work)))
+            (insert question "\n"))
+          (when closing
+            (insert (propertize "Closing clears the work state and any pending question.\n"
+                                'face 'warning)))
+          (insert "\n")
+          (goto-char (point-min)))
+        (setq buffer-read-only t)
+        (set-buffer-modified-p nil)))
+    buffer))
 
 (defun isled-editor-compare ()
-  "Show a standard read-only diff of the saved version and draft fields."
+  "Display the saved version and remember exactly which version was shown."
   (interactive)
   (unless isled-editor-conflict (user-error "No conflicting saved version to compare"))
-  (let ((saved (make-temp-file "isled-saved-")) (draft (make-temp-file "isled-draft-"))
-        (saved-fields (isled-editor-record-draft isled-editor-conflict))
-        (fields (isled-editor-form-submission)))
-    (unwind-protect
-        (progn
-          (with-temp-file saved
-            (insert (isled-editor-form-text saved-fields)))
-          (with-temp-file draft (insert (isled-editor-form-text fields)))
-          (let ((buffer (diff-no-select saved draft "-u" t)))
-            (with-current-buffer buffer (setq buffer-read-only t))
-            (display-buffer buffer)))
-      (delete-file saved) (delete-file draft))))
+  (setq isled-editor-compared-version nil)
+  (let* ((record isled-editor-conflict)
+         (buffer (isled-editor-comparison-buffer
+                  record (isled-editor-form-text (isled-editor-form-submission))))
+         (window (display-buffer buffer)))
+    (unless (and (window-live-p window) (eq (window-buffer window) buffer))
+      (user-error "Could not display the comparison"))
+    (set-window-start window 1)
+    (set-window-point window 1)
+    (setq isled-editor-compared-version (isled-editor-record-version record))
+    buffer))
 
 (defun isled-editor-return ()
   "Return through surviving ledger/editor windows without replacing other work."

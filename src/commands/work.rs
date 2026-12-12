@@ -22,6 +22,25 @@ pub(crate) fn run(
 ) -> Result<Vec<u8>, AppError> {
     let project = project()?;
     let lock = project.acquire_lock()?;
+    use WorkCommand::*;
+    let guard = match &arguments.command {
+        Show(_) => None,
+        Correct(args) => args.expected.as_ref().map(|token| (&args.id, token)),
+        Plan(t)
+        | Prepare(t)
+        | Queue(t)
+        | Unqueue(t)
+        | Pause(t)
+        | Resume(t)
+        | Set { target: t, .. }
+        | Start(isled::cli::WorkStartArgs { target: t, .. })
+        | Await(isled::cli::WorkAwaitArgs { target: t, .. }) => {
+            t.expected.as_ref().map(|token| (&t.id, token))
+        }
+    };
+    if let Some((id, token)) = guard {
+        super::version::check(&lock, parse_issue_id(id)?, token)?;
+    }
     let workflow = isled::workflow::Workflow::read(&project)
         .map_err(AppError::Io)?
         .0;
@@ -75,14 +94,20 @@ pub(crate) fn run(
     };
     let (target, action) = match arguments.command {
         WorkCommand::Show(args) => {
-            let id = parse_issue_id(&args.target.id)?;
-            let at = time(args.target.at.as_deref())?;
+            let id = parse_issue_id(&args.id)?;
+            let at = time(args.at.as_deref())?;
 
             let records = lock.read_issue_records(id)?;
             let report = isled::query::work_report(&records, id, at)?;
+            let version = args
+                .json
+                .then(|| super::version::read(&lock, id, None))
+                .transpose()?;
             lock.finish()?;
-            return if args.json {
-                let mut data = serde_json::to_vec(&report)?;
+            return if let Some(version) = version {
+                let mut value = serde_json::to_value(report)?;
+                value["version"] = version.into();
+                let mut data = serde_json::to_vec(&value)?;
                 data.push(b'\n');
                 Ok(data)
             } else {
@@ -156,6 +181,7 @@ pub(crate) fn run(
             let stopped = time(Some(&args.stop))?;
             (
                 isled::cli::WorkAtArgs {
+                    expected: args.expected,
                     id: args.id,
                     at: None,
                 },

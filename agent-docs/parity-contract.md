@@ -235,6 +235,20 @@ Preflight cannot repair authored records; successful saves retain existing
 per-file publication/recovery semantics and lifecycle constraints.
 
 
+## Conditional writes
+
+Editor schema 5 keeps its opaque version field. Work report schema 3 adds
+the same version. The 64 lowercase hex characters encode a BLAKE3 digest of
+the length-prefixed source bytes and ordered incoming IDs and reasons.
+Old editor tokens return `reload_required` with comparison fields only.
+An explicit load without a baseline supplies the new version. Raw `show` output stays unchanged.
+
+Every work mutation and `evidence add` accepts `--expected TOKEN`. Compare
+under the publication lock before mutation. A mismatch exits 3 with
+`VERSION_CONFLICT` on stderr and empty stdout. A successful `evidence add --json`
+returns the ID and version of the committed record. A subsequent work action
+is a separate write. See [guard a change](../user-docs/work-tracking.md#guard-a-change).
+
 ## Add and Close cutover
 
 Issue actions use Add / Edit / Close and lifecycle values Open / Closed. The CLI

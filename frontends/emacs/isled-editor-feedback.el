@@ -15,6 +15,10 @@
 (require 'isled-session)
 (defvar isled-editor-mode-map)
 
+(defun isled-editor-reload-required-p ()
+  "Return non-nil if the saved record is for comparison only."
+  (and isled-editor-conflict (not (isled-editor-record-version isled-editor-conflict))))
+
 (defun isled-editor-header ()
   "Return a width-aware identity, state and Help header for the draft."
   (let* ((binding (where-is-internal 'isled-editor-help isled-editor-mode-map t))
@@ -23,7 +27,8 @@
          (state (string-join
                  (delq nil (list (when isled-editor-closing "Closing issue")
                                  (when (or (buffer-modified-p) (not isled-editor-record)) "Not saved")
-                                 (when isled-editor-conflict "Changed on disk")
+                                 (cond ((isled-editor-reload-required-p) "Reload required")
+                                       (isled-editor-conflict "Changed on disk"))
                                  (when isled-editor-save-failed "Save failed")
                                  (when isled-editor-uncertain "Check saved state")
                                  (when isled-editor-disk-error "Disk check failed")
@@ -61,12 +66,14 @@
              (with-current-buffer buffer
                (setq isled-editor-disk-checking nil)
                (when (and (eq baseline isled-editor-record) (not isled-editor-busy))
-                 (if (eq (alist-get 'ok response) t)
-                     (let ((current (alist-get 'record response)))
-                       (setq isled-editor-disk-error nil
+                 (if-let ((current (cond ((eq (alist-get 'ok response) t)
+                                          (alist-get 'record response))
+                                         ((equal (alist-get 'code response) "reload_required")
+                                          (alist-get 'current response)))))
+                     (setq isled-editor-disk-error nil
                              isled-editor-conflict
                              (unless (equal (isled-editor-record-version baseline)
-                                            (isled-editor-record-version current)) current)))
+                                            (isled-editor-record-version current)) current))
                    (setq isled-editor-disk-error t)))
                (force-mode-line-update)
                (when isled-editor-disk-again (isled-editor-disk-check))))))))))
@@ -78,6 +85,7 @@
   (force-mode-line-update)
   (message "%s; draft kept.  %s for details and actions"
            (cond (isled-editor-uncertain "Save may have changed the ledger; inspect saved state")
+                 ((equal (alist-get 'code response) "reload_required") "Use Reload alongside draft")
                  ((equal (alist-get 'code response) "conflict") "Issue changed on disk")
                  (t (concat "Not saved: " (or (alist-get 'message (car (append (alist-get 'errors response) nil)))
                                               "save failed"))))

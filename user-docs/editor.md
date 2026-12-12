@@ -18,6 +18,12 @@ A successful load returns the record, its editable draft and an opaque `version`
 Use that version as `expected` when validating or saving changes. It captures
 the exact source and incoming dependency reasons.
 
+The version matches [the work report](work-tracking.md#guard-a-change).
+Pass it back unchanged. A draft loaded before the switch to compact versions
+requires a reload. Compare the saved fields with your draft and copy any
+edits you want to keep. Load the issue without `expected`, then reapply
+your edits. Ledger files need no conversion.
+
 ## Request fields
 
 | Field | Meaning |
@@ -25,7 +31,7 @@ the exact source and incoming dependency reasons.
 | `schema_version` | Required: `5`. |
 | `mode` | `load`, `validate` or `save`. |
 | `id` | Existing issue ID; omit for creation. Load requires it. |
-| `expected` | Version returned by load; required for an existing draft. Omit for creation. |
+| `expected` | Required for validate/save of an existing draft. A background load can send its baseline. Omit for creation and explicit reload. |
 | `draft` | Complete editable fields; required for validate/save. |
 | `close` | Optional boolean, false by default; close an existing issue during validate/save. |
 
@@ -61,7 +67,8 @@ CLI, root and stream failures use the existing nonzero stderr boundary.
 | Load/save success | `ok: true`, `record`, `path`. Record has `id`, `filename`, `status`, `version`, `source`, `draft`, `work`. |
 | Validation success | `ok: true`, `validated: true`; no ID is allocated and no issue is published. |
 | Failure | `ok: false`, `code`, `errors` with field locators and messages. |
-| Conflict | Failure fields plus `current` for comparison and confirmation. |
+| `conflict` | Failure fields plus `current` for comparison and confirmation. |
+| `reload_required` | The version is missing or incompatible. `comparison` contains the saved draft fields only. Overwrite is unavailable. |
 
 Indexed locators identify Evidence or relation rows; operational errors use a
 record locator. An optional `warning` reports a change to closed history.

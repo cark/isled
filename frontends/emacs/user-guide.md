@@ -261,14 +261,33 @@ marks the draft **Changed on disk** without replacing your edits. Failed checks
 also appear in the header. The watch follows `isled-auto-revert`; saving always
 checks the current file version, even when automatic checks are unavailable.
 
-If the saved issue has changed, Help offers:
+As soon as validation, a disk check or a save detects a conflict, Help offers:
 
-- **Compare** to inspect the differences.
-- **Revert** to reload the saved version.
-- **Overwrite** to confirm replacing that version with your draft.
+- **Compare** (`d`) to inspect the saved version and your draft. If `diff`
+  is unavailable, Isled shows both texts in full.
+- **Reload alongside draft** (`r`) to keep a read-only copy of your edits
+  beside the latest saved version.
+- **Revert** to discard your edits after confirmation and reload.
+- **Overwrite** (`o`) to replace the version you compared, after confirmation.
+  This action appears only after you compare the current version.
 
-Overwrite checks again that the version you confirmed has not changed. Resolve
-unsaved edits in a Markdown source buffer before saving through the structured
+Press `C-c ? r` to reload alongside your draft. Copy the edits you want into
+the fresh editor. The copy stays open even after you save. Press `q` in the
+copy and confirm when you're done. If there isn't room for two windows,
+your original draft stays editable.
+
+If an update changes the version format, the header says **Reload required**.
+Use **Reload alongside draft** to keep your edits. Overwrite is unavailable
+until you reload.
+
+When you compare a closing draft, check the saved work state and any
+pending question above the diff. Closing clears both. If you switch from
+editing to closing, compare again before you overwrite.
+
+If someone edits the issue after you compare, use **Compare** again.
+Even a change during confirmation stops the save. Your draft stays open.
+
+Resolve unsaved edits in a Markdown source buffer before saving through the structured
 editor; Isled never reverts those buffers for you.
 
 If a save reports an uncertain or partial result, inspect the saved record before

@@ -8,6 +8,20 @@ use crate::{
 use request::{Mode, Request};
 use serde_json::{Value, json};
 
+/// Evidence changes only the target source. Its incoming reasons stay locked.
+pub fn issue_version(
+    lock: &crate::filesystem::StoreLock<'_>,
+    id: crate::issue::IssueId,
+    replacement: Option<&[u8]>,
+) -> Result<String, FieldError> {
+    let records = store::load_records(lock, Some(id), store::Scope::Version)?;
+    let blocking = editor::blocking_relations(&records, id)?;
+    Ok(editor::version(
+        replacement.unwrap_or_else(|| records[&id].bytes()),
+        &blocking,
+    ))
+}
+
 /// Serve one versioned request. Domain failures are structured responses.
 pub fn respond(root: &ProjectRoot, input: &[u8]) -> Value {
     match execute(root, input) {
@@ -17,15 +31,33 @@ pub fn respond(root: &ProjectRoot, input: &[u8]) -> Value {
 }
 fn execute(root: &ProjectRoot, input: &[u8]) -> Result<Value, FieldError> {
     let request = Request::parse(input)?;
-    let draft = request.draft.map(ValidatedDraft::parse).transpose()?;
-    if request.mode != Mode::Load && draft.is_none() {
+    if request.mode != Mode::Load && request.draft.is_none() {
         return Err(FieldError::new("request", "A complete draft is required"));
     }
+    // A watcher sends its baseline on load. Recover an incompatible draft
+    // even if its unfinished fields or proposed relations are invalid.
+    if let Some(id) = request.id
+        && (request.mode != Mode::Load || request.expected.is_some())
+        && !request
+            .expected
+            .as_deref()
+            .is_some_and(editor::supported_version)
+    {
+        let lock = root.acquire_lock().map_err(store::error)?;
+        let records = store::load_records(&lock, Some(id), store::Scope::Version)?;
+        let record = editor::editable(&records, id)?;
+        return Ok(
+            json!({"schema_version":5,"ok":false,"code":"reload_required",
+            "comparison":record.draft, "errors":[{"field":"record",
+            "message":"The issue version format changed. Compare and copy your edits before reloading."}]}),
+        );
+    }
+    let draft = request.draft.map(ValidatedDraft::parse).transpose()?;
     let lock = root.acquire_lock().map_err(store::error)?;
     let workflow = crate::workflow::Workflow::read(root)
         .map_err(store::error)?
         .0;
-    let mut records = store::load_records(&lock, request.id, draft.as_ref())?;
+    let mut records = store::load_records(&lock, request.id, store::Scope::Draft(draft.as_ref()))?;
     let mut current = request
         .id
         .map(|id| editor::editable(&records, id))

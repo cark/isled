@@ -17,26 +17,35 @@ pub(super) fn error(error: impl ToString) -> FieldError {
         message: error.to_string(),
     }
 }
+pub(super) enum Scope<'a> {
+    Version,
+    Draft(Option<&'a ValidatedDraft>),
+}
+
 pub(super) fn load_records(
     lock: &StoreLock<'_>,
     id: Option<IssueId>,
-    draft: Option<&ValidatedDraft>,
+    scope: Scope<'_>,
 ) -> Result<Records, FieldError> {
-    let identities: BTreeMap<_, _> = lock
-        .read_identities()
-        .map_err(error)?
-        .into_iter()
-        .map(|v| (v.id(), v))
-        .collect();
-    let mut needed: BTreeSet<_> = id
-        .into_iter()
-        .chain(draft.into_iter().flat_map(ValidatedDraft::neighbors))
-        .collect();
+    let mut identities = BTreeMap::new();
+    for entry in lock.read_identities().map_err(error)? {
+        // Keep ambiguous identities unusable without rejecting unrelated issues.
+        identities
+            .entry(entry.id())
+            .and_modify(|v| *v = None)
+            .or_insert(Some(entry));
+    }
+    let mut needed = BTreeSet::new();
+    if let Scope::Draft(Some(draft)) = scope {
+        needed.extend(draft.neighbors());
+    }
     let mut records = Records::new();
     if let Some(id) = id {
         load(lock, &identities, &mut records, id)?;
         let issue = records[&id].issue().map_err(error)?;
-        needed.extend(issue.waits().iter().map(|r| r.target));
+        if matches!(scope, Scope::Draft(_)) {
+            needed.extend(issue.waits().iter().map(|r| r.target));
+        }
         needed.extend(issue.blocking().iter().map(|r| r.target));
     }
     for id in needed {
@@ -46,7 +55,7 @@ pub(super) fn load_records(
 }
 fn load(
     lock: &StoreLock<'_>,
-    identities: &BTreeMap<IssueId, crate::filesystem::StoredIdentity>,
+    identities: &BTreeMap<IssueId, Option<crate::filesystem::StoredIdentity>>,
     records: &mut Records,
     id: IssueId,
 ) -> Result<(), FieldError> {
@@ -55,7 +64,9 @@ fn load(
     }
     let name = identities
         .get(&id)
-        .ok_or_else(|| FieldError::new("relations", format!("Issue {id} is missing")))?;
+        .ok_or_else(|| FieldError::new("relations", format!("Issue {id} is missing")))?
+        .as_ref()
+        .ok_or_else(|| FieldError::new("relations", format!("Duplicate issue {id}")))?;
     let record = lock
         .load_file(name.filename())
         .map_err(error)?

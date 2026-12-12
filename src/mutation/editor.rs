@@ -31,10 +31,12 @@ pub(crate) fn document(records: &Records, id: IssueId) -> Result<&RecordDocument
         .document()
         .map_err(|e| FieldError::new("record", format!("Issue {id}: {e}")))
 }
-pub(crate) fn editable(records: &Records, id: IssueId) -> Result<Editable, FieldError> {
-    let document = document(records, id)?;
-    let issue = &document.issue;
-    let blocking = issue
+pub(crate) fn blocking_relations(
+    records: &Records,
+    id: IssueId,
+) -> Result<Vec<Relation>, FieldError> {
+    document(records, id)?
+        .issue
         .blocking
         .iter()
         .map(|edge| {
@@ -52,9 +54,30 @@ pub(crate) fn editable(records: &Records, id: IssueId) -> Result<Editable, Field
                 reason: text(&reverse.reason),
             })
         })
-        .collect::<Result<Vec<_>, FieldError>>()?;
+        .collect()
+}
+
+pub(crate) fn supported_version(token: &str) -> bool {
+    token.len() == 64
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+pub(crate) fn version(source: &[u8], blocking: &[Relation]) -> String {
+    let mut hash = blake3::Hasher::new();
+    hash.update(&(source.len() as u64).to_le_bytes());
+    hash.update(source);
+    serde_json::to_writer(&mut hash, blocking).expect("serializable relations");
+    hash.finalize().to_hex().to_string()
+}
+
+pub(crate) fn editable(records: &Records, id: IssueId) -> Result<Editable, FieldError> {
+    let document = document(records, id)?;
+    let issue = &document.issue;
+    let blocking = blocking_relations(records, id)?;
     let source = text(records[&id].bytes());
-    let version = serde_json::to_string(&(&source, &blocking)).expect("serializable strings");
+    let version = version(source.as_bytes(), &blocking);
     Ok(Editable {
         work: crate::work_wire::WorkData::new(issue, &document.work_log),
         id: id.to_string(),

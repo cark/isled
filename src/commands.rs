@@ -27,4 +27,5 @@ pub(crate) mod wait;
 
 pub(crate) mod editor;
 
+mod version;
 pub(crate) mod work;

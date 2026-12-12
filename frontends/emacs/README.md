@@ -221,7 +221,8 @@ outcome, then save to close the issue. Closure is permanent; ordinary saves keep
 an open issue open.
 
 Errors appear beside the fields that need attention. If someone else changed
-the issue, your draft is kept so you can compare versions. The
+the issue, press `C-c ? r` to open the latest version alongside a read-only
+copy of your draft. The
 [editing guide](user-guide.md#add-edit-and-close-issues) covers recovery and completion.
 
 ## Customization

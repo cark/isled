@@ -259,6 +259,31 @@
                                'face (if (<= start (point) end)
                                          'isled-editor-active-field 'isled-editor-field))))))
 
+(defun isled-editor-form-copy ()
+  "Return draft text and cursor position without widgets or diagnostics."
+  (save-restriction
+    (widen)
+    (let ((text (buffer-substring-no-properties (point-min) (point-max)))
+          (cursor (point))
+          (omit nil)
+          (start (point-min)))
+      ;; Copy label faces only.  Widget keymaps must stay in the editor.
+      (while (< start (point-max))
+        (let ((end (next-single-property-change start 'face nil (point-max))))
+          (when-let ((face (get-text-property start 'face)))
+            (put-text-property (1- start) (1- end) 'face face text))
+          (setq start end)))
+      (dolist (span (overlays-in (point-min) (point-max)))
+        (when (or (memq span isled-editor-errors)
+                  (eq (car-safe (overlay-get span 'button)) 'push-button))
+          (push (cons (overlay-start span) (overlay-end span)) omit)))
+      (with-temp-buffer
+        (insert text)
+        (goto-char cursor)
+        (dolist (range (sort omit (lambda (a b) (> (car a) (car b)))))
+          (delete-region (car range) (cdr range)))
+        (cons (buffer-string) (point))))))
+
 (defun isled-editor-form-text (draft)
   "Render DRAFT as readable field text for standard diff comparison."
   (concat "Title: " (alist-get 'title draft) "\nKind: " (alist-get 'kind draft)

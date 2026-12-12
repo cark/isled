@@ -8,6 +8,7 @@ use std::{fmt, io};
 
 #[derive(Debug)]
 pub(crate) enum AppError {
+    VersionConflict,
     Cache(CacheError),
     Invocation(String),
     Filesystem(FilesystemError),
@@ -24,6 +25,7 @@ pub(crate) enum AppError {
 impl fmt::Display for AppError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::VersionConflict => formatter.write_str("VERSION_CONFLICT: issue version mismatch. Read the issue and reconsider the change."),
             Self::Cache(error) => error.fmt(formatter),
             Self::Invocation(message) => message.fmt(formatter),
             Self::Filesystem(error) => error.fmt(formatter),

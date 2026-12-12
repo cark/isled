@@ -79,6 +79,12 @@ reasons, prompts and clock policies. Use `work set ID STATE` to enter a state,
 state can hold an issue while it waits. Resume its clock when someone starts work.
 `work start ID` selects In progress, so use Resume to keep the project state.
 
+When a decision depends on what you read, [guard the write](references/mutations.md#guard-a-decision).
+Read state and `version` together with `work show ID --json`. Pass that version
+as `--expected` to the work action or `evidence add`. After an append, use the
+version it returns with `--json`. On conflict, stop and reconsider the decision.
+Never refresh the token just to get a write through.
+
 With the default workflow, use `work plan ID`; when the approach is settled, use
 `work prepare ID`. Both are untimed and stop any running clock while keeping
 history. Queueing replaces preparation. Prepared does not imply dependency

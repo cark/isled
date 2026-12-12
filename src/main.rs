@@ -49,10 +49,10 @@ fn main() {
 
 fn fail(error: &AppError) -> ! {
     eprintln!("isled: {error}");
-    std::process::exit(if matches!(error, AppError::CheckOperational(_)) {
-        2
-    } else {
-        1
+    std::process::exit(match error {
+        AppError::CheckOperational(_) => 2,
+        AppError::VersionConflict => 3,
+        _ => 1,
     })
 }
 

@@ -424,6 +424,12 @@ pub enum EvidenceCommand {
 
 #[derive(Debug, Args)]
 pub struct EvidenceAddArgs {
+    /// Require the issue version from work show --json or editor load.
+    #[arg(long, value_name = "TOKEN")]
+    pub expected: Option<String>,
+    /// Return the issue ID and new version as JSON.
+    #[arg(long)]
+    pub json: bool,
     /// Issue ID to mutate (1-4 digits, optional #).
     pub issue: String,
     /// One or more concrete non-empty single-line entries.

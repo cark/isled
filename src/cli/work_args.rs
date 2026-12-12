@@ -41,6 +41,9 @@ pub enum WorkCommand {
 }
 #[derive(Debug, Args)]
 pub struct WorkAtArgs {
+    /// Require the issue version from work show --json or editor load.
+    #[arg(long, value_name = "TOKEN")]
+    pub expected: Option<String>,
     pub id: String,
     /// Actual transition time in UTC: YYYY-MM-DD HH:MM:SS; default is now.
     #[arg(long)]
@@ -70,6 +73,9 @@ pub struct WorkAwaitArgs {
 }
 #[derive(Debug, Args)]
 pub struct WorkCorrectArgs {
+    /// Require the issue version from work show --json or editor load.
+    #[arg(long, value_name = "TOKEN")]
+    pub expected: Option<String>,
     pub id: String,
     pub span: std::num::NonZeroUsize,
     /// Actual stop time in UTC: YYYY-MM-DD HH:MM:SS.
@@ -78,8 +84,10 @@ pub struct WorkCorrectArgs {
 }
 #[derive(Debug, Args)]
 pub struct WorkShowArgs {
-    #[command(flatten)]
-    pub target: WorkAtArgs,
+    pub id: String,
+    /// Compute elapsed time at this UTC instant (YYYY-MM-DD HH:MM:SS).
+    #[arg(long)]
+    pub at: Option<String>,
     /// Emit work schema 3 JSON with structured spans and the pending question.
     #[arg(long)]
     pub json: bool,

@@ -237,6 +237,7 @@ otherwise they use one line without pipes or surrounding whitespace.
 
 | Field | Meaning |
 | --- | --- |
+| `version` | Opaque issue version for a [guarded change](#guard-a-change). |
 | `id`, `state` | Issue identity and current work state. |
 | `reason`, `question`, `since` | Selected reason, its prompt response, and the UTC entry time. Missing values are null. |
 | `recorded_seconds` | Completed work time. |
@@ -251,3 +252,31 @@ complete issues and editor records include them.
 Their totals include completed time only, with a separate running start.
 Elapsed clock time alone does not change content hashes. Complete drafts expose
 work as read-only data: use work actions for transitions and corrections.
+
+## Guard a change
+
+Suppose you read a queued issue. While you check the build, someone adds
+a question. You can make sure starting work won't erase that question.
+
+Run `isled work show 42 --json`. Check the state and copy the `version`
+from that same response. Pass it to any work action as `--expected TOKEN`.
+Without this option, manual commands work as usual.
+
+If you also want to record evidence, use the new version from the append
+for the next step. Here `$version` comes from the work report and `$next`
+comes from the successful evidence response.
+
+```sh
+isled evidence add 42 'Build passed.' --expected "$version" --json
+isled work start 42 --expected "$next"
+```
+
+The append returns `id` and `version`. Each command commits separately.
+A mismatch exits with code 3 and writes `VERSION_CONFLICT` to stderr.
+If starting fails, the evidence stays saved. Read the issue again and
+check what changed before deciding whether to start.
+
+The version covers the issue text, its work history and incoming dependency
+IDs and reasons. Elapsed time alone leaves it unchanged. It grants no
+permission to act. If your CLI lacks these options, upgrade before using
+this workflow.

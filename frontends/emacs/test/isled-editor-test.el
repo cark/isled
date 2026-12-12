@@ -55,6 +55,18 @@
        (isled-editor-test-reply reply '((ok . :false) (errors . [((field . "title") (message . "Old error"))])))
        (should-not isled-editor-errors)))))
 
+(ert-deftest isled-editor-late-validation-keeps-newer-watch-conflict ()
+  (isled-editor-test-buffer
+   (let ((latest (isled-editor-record-create :version "latest")) reply)
+     (cl-letf (((symbol-function 'isled-editor-request)
+                (lambda (_root _mode _record _draft callback &optional _close) (setq reply callback))))
+       (isled-editor-validate-buffer (current-buffer))
+       (setq isled-editor-conflict latest)
+       (funcall reply `((ok . :false) (code . "reload_required")
+                        (current . ,(isled-editor-record-create :draft (isled-editor-empty-draft)))))
+       (should (eq isled-editor-conflict latest))
+       (should-not (isled-editor-reload-required-p))))))
+
 (ert-deftest isled-editor-errors-do-not-become-authored-text ()
   (isled-editor-test-buffer
    (let ((draft (isled-editor-form-draft)) (position (point)))
@@ -116,6 +128,251 @@
              (while (and isled-editor-busy (< (float-time) deadline)) (accept-process-output nil 0.02)))
            (should (equal (alist-get 'title (isled-editor-record-draft isled-editor-record)) "Updated An issue"))))
       (delete-directory directory t))))
+
+(defun isled-editor-test-wait ()
+  "Wait for pending editor requests in this buffer."
+  (let ((deadline (+ (float-time) 5)))
+    (while (and (or isled-editor-busy isled-editor-disk-checking isled-editor-validating)
+                (< (float-time) deadline))
+      (accept-process-output nil 0.02)))
+  (should-not (or isled-editor-busy isled-editor-disk-checking isled-editor-validating)))
+
+(defun isled-editor-test-compare ()
+  "Display the real comparison without retaining its test window."
+  (save-window-excursion
+    (let ((buffer (isled-editor-compare)))
+      (unwind-protect
+          (with-current-buffer buffer
+            (should buffer-read-only)
+            (should (string-match-p "Reviewed change" (buffer-string))))
+        (kill-buffer buffer)))))
+
+(ert-deftest isled-editor-comparison-must-be-displayed-and-current ()
+  (isled-editor-test-buffer
+   (let ((first (isled-editor-record-create :version "first" :draft (isled-editor-empty-draft)))
+         (later (isled-editor-record-create :version "later" :draft (isled-editor-empty-draft)))
+         comparison)
+     (setq isled-editor-conflict first)
+     (unwind-protect
+         (progn
+           (cl-letf (((symbol-function 'display-buffer)
+                      (lambda (buffer &rest _) (setq comparison buffer) nil)))
+             (should-error (isled-editor-compare) :type 'user-error)
+             (should-not (isled-editor-can-overwrite-p)))
+           (cl-letf (((symbol-function 'display-buffer) (lambda (&rest _) (selected-window))))
+             (should-error (isled-editor-compare) :type 'user-error)
+             (should-not (isled-editor-can-overwrite-p)))
+           (save-window-excursion
+             (let ((display (symbol-function 'display-buffer)))
+               (cl-letf (((symbol-function 'display-buffer)
+                          (lambda (buffer &rest args)
+                            (setq isled-editor-conflict later)
+                            (apply display buffer args))))
+                 (isled-editor-compare)
+                 (should (equal "first" isled-editor-compared-version))
+                 (should-not (isled-editor-can-overwrite-p))))))
+       (when (buffer-live-p comparison) (kill-buffer comparison))))))
+
+(ert-deftest isled-editor-comparison-shows-hold-before-close ()
+  (isled-editor-test-buffer
+   (let ((work (isled-work-data-create :state "awaiting-owner" :reason "clarification"
+                                       :question "Should this ship?")))
+     (setq isled-editor-closing t
+           isled-editor-conflict
+           (isled-editor-record-create :id "0001" :version "saved" :status "open"
+                                       :draft (isled-editor-empty-draft) :work work))
+     (save-window-excursion
+       (let ((copy (isled-editor-compare)))
+         (unwind-protect
+             (with-current-buffer copy
+               (should (string-match-p "Should this ship?" (buffer-string)))
+               (should (string-match-p "Closing clears" (buffer-string))))
+           (kill-buffer copy)))))))
+
+(ert-deftest isled-editor-overwrite-keeps-version-reviewed-before-prompt ()
+  (let ((directory (make-temp-file "isled-editor-overwrite-" t))
+        (isled-program (or isled-test-program (expand-file-name "target/debug/isled" default-directory))))
+    (unwind-protect
+        (cl-labels ((cli (&rest args)
+                      (with-temp-buffer
+                        (should (zerop (apply #'call-process isled-program nil t nil
+                                              "--root" directory args)))
+                        (buffer-string))))
+          (cli "init")
+          (cli "add" "Saved" "Body" "--kind" "task")
+          (isled-editor-test-buffer
+           (setq isled-editor-root directory)
+           (isled-editor-load "0001")
+           (isled-editor-test-wait)
+           (goto-char (widget-field-start (cdr (assoc "title" isled-editor-fields))))
+           (insert "Local ")
+           (cli "evidence" "add" "1" "Reviewed change.")
+           (isled-editor-disk-check)
+           (isled-editor-test-wait)
+           (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) (ert-fail "No comparison yet"))))
+             (should-error (isled-editor-overwrite) :type 'user-error))
+           (isled-editor-test-compare)
+           ;; A new edit arrives after Compare, before Overwrite is invoked.
+           (cli "evidence" "add" "1" "Changed after comparison.")
+           (isled-editor-disk-check)
+           (isled-editor-test-wait)
+           (let ((before (cli "show" "1")))
+             (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) (ert-fail "Stale comparison"))))
+               (should-error (isled-editor-overwrite) :type 'user-error))
+             (should (equal before (cli "show" "1"))))
+           (isled-editor-test-compare)
+           ;; A refresh of identical content must keep the comparison valid.
+           (isled-editor-disk-check)
+           (isled-editor-test-wait)
+           (let ((reviewed isled-editor-conflict) before)
+             (should reviewed)
+             (cl-letf (((symbol-function 'yes-or-no-p)
+                        (lambda (&rest _)
+                          (cli "evidence" "add" "1" "Unseen change.")
+                          (setq before (cli "show" "1"))
+                          (isled-editor-disk-check)
+                          (isled-editor-test-wait)
+                          (should-not (equal (isled-editor-record-version reviewed)
+                                             (isled-editor-record-version isled-editor-conflict)))
+                          t)))
+               (isled-editor-overwrite))
+             (isled-editor-test-wait)
+             (should (equal before (cli "show" "1")))
+             (should isled-editor-save-failed)
+             (should isled-editor-conflict)
+             (should (equal (isled-editor-form-value "title") "Local Saved"))
+             (should-not (isled-editor-can-overwrite-p))
+             ;; A deliberate confirmation after a fresh comparison succeeds.
+             (let ((diff-command "isled-missing-diff-for-test"))
+               (isled-editor-test-compare))
+             (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t)))
+               (isled-editor-overwrite))
+             (isled-editor-test-wait)
+             (should-not isled-editor-save-failed)
+             (should-not isled-editor-compared-version)
+             (should (string-match-p "Local Saved" (cli "show" "1"))))))
+      (delete-directory directory t))))
+
+(ert-deftest isled-editor-legacy-draft-requires-reload-for-validation-save-and-watch ()
+  (let ((directory (make-temp-file "isled-editor-reload-" t))
+        (isled-program (or isled-test-program (expand-file-name "target/debug/isled" default-directory))))
+    (unwind-protect
+        (progn
+          (should (zerop (call-process isled-program nil nil nil "--root" directory "init")))
+          (should (zerop (call-process isled-program nil nil nil "--root" directory
+                                       "add" "Saved" "Body" "--kind" "task")))
+          (isled-editor-test-buffer
+           (setq isled-editor-root directory)
+           (isled-editor-load "0001")
+           (isled-editor-test-wait)
+           (setf (isled-editor-record-version isled-editor-record) "[\"old\",[]]")
+           (goto-char (widget-field-start (cdr (assoc "title" isled-editor-fields))))
+           (insert "Local ")
+           (dolist (action (list (lambda () (isled-editor-validate-buffer (current-buffer)))
+                                 #'isled-editor-disk-check #'isled-editor-save))
+             (setq isled-editor-conflict nil)
+             (funcall action)
+             (isled-editor-test-wait)
+             (should (isled-editor-reload-required-p))
+             (should (string-match-p "Reload required" (format "%S" (isled-editor-header))))
+             (should (equal (alist-get 'title (isled-editor-record-draft isled-editor-conflict)) "Saved"))
+             (should (equal (alist-get 'title (isled-editor-form-draft)) "Local Saved"))
+             (should (buffer-modified-p))
+             (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) (ert-fail "Overwrite offered"))))
+               (should-error (isled-editor-overwrite) :type 'user-error)))
+           (save-window-excursion
+             (delete-other-windows)
+             (switch-to-buffer (current-buffer))
+             (isled-editor-reload-alongside)
+             (isled-editor-test-wait)
+             (should-not isled-editor-conflict)
+             (should (equal (isled-editor-form-value "title") "Saved"))
+             (let ((copy (window-buffer (next-window))))
+               (should-not (eq copy (current-buffer)))
+               (unwind-protect
+                   (progn
+                     (isled-editor-save)
+                     (isled-editor-test-wait)
+                     (should-not isled-editor-save-failed)
+                     (with-selected-window (get-buffer-window copy)
+                       (should (string-match-p "Local Saved" (buffer-string)))
+                       (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t)))
+                         (call-interactively (key-binding (kbd "q")))))
+                     (should-not (buffer-live-p copy)))
+                 (when (buffer-live-p copy)
+                   (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t)))
+                     (kill-buffer copy))))))))
+      (delete-directory directory t))))
+
+(ert-deftest isled-editor-reload-alongside-keeps-independent-copy ()
+  (dolist (version '(nil "new"))
+    (save-window-excursion
+      (delete-other-windows)
+      (isled-editor-test-buffer
+       (switch-to-buffer (current-buffer))
+       (let* ((editor (current-buffer))
+              (fresh (isled-editor-empty-draft))
+              (record (isled-editor-record-create :id "0001" :version "fresh"
+                                                  :status "open" :draft fresh))
+              copy)
+         (setf (alist-get 'title fresh) "Fresh")
+         (setq isled-editor-record (isled-editor-record-create :id "0001" :version "old")
+               isled-editor-conflict (isled-editor-record-create :version version))
+         (let ((start (point)))
+           (insert "My local title")
+           ;; A link made clickable by another mode still belongs to the user.
+           (overlay-put (make-overlay start (point)) 'button t))
+         (goto-char (widget-field-start (cdr (assoc "tags" isled-editor-fields))))
+         (insert "one,  two one")
+         (goto-char (widget-field-start (cdr (assoc "statement" isled-editor-fields))))
+         (insert "  Local body\nSecond line  ")
+         (isled-editor-form-errors [((field . "record") (message . "Stale diagnostic"))])
+         (unwind-protect
+             (cl-letf (((symbol-function 'isled-editor-request)
+                        (lambda (_root mode baseline _draft callback &optional _close)
+                          (should (equal mode "load"))
+                          (should-not (isled-editor-record-version baseline))
+                          (funcall callback `((ok . t) (record . ,record))))))
+               (isled-editor-reload-alongside)
+               (setq copy (window-buffer (next-window)))
+               (should-not (eq editor copy))
+               (should (eq (isled-editor-find isled-editor-root "0001") editor))
+               (should-not isled-editor-conflict)
+               (should-not buffer-read-only)
+               (should (equal (isled-editor-form-value "title") "Fresh"))
+               (with-current-buffer copy
+                 (should buffer-read-only)
+                 (should-not (derived-mode-p 'isled-editor-mode))
+                 (should (string-prefix-p "Status:" (buffer-string)))
+                 (should-not (string-match-p "Stale diagnostic\\|Add evidence\\|Revert draft" (buffer-string)))
+                 (should (string-match-p "My local title" (buffer-string)))
+                 (should (string-match-p "one,  two one" (buffer-string)))
+                 (should (string-match-p "  Local body\nSecond line  " (buffer-string)))
+                 (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) nil)))
+                   (should-not (kill-buffer copy))))
+               (should (buffer-live-p copy)))
+           (when (and (buffer-live-p copy) (not (eq copy editor)))
+             (cl-letf (((symbol-function 'yes-or-no-p) (lambda (&rest _) t)))
+               (kill-buffer copy)))))))))
+
+(ert-deftest isled-editor-reload-alongside-failure-keeps-editable-draft ()
+  (save-window-excursion
+    (isled-editor-test-buffer
+     (switch-to-buffer (current-buffer))
+     (setq isled-editor-record (isled-editor-record-create :id "0001" :version "old")
+           isled-editor-conflict (isled-editor-record-create :version "new"))
+     (insert "Keep this")
+     (dolist (response '(((ok . :false) (errors . [])) ((ok . t))))
+       (cl-letf (((symbol-function 'isled-editor-request)
+                  (lambda (_root _mode _record _draft callback &optional _close)
+                    (funcall callback response)))
+                 ((symbol-function 'split-window) (lambda (&rest _) (error "No room"))))
+         (isled-editor-reload-alongside)
+         (should isled-editor-conflict)
+         (should-not isled-editor-busy)
+         (should-not buffer-read-only)
+         (should (buffer-modified-p))
+         (should (equal (isled-editor-form-value "title") "Keep this")))))))
 
 (ert-deftest isled-editor-source-buffer-prevents-overwrite ()
   (isled-editor-test-buffer

@@ -252,6 +252,9 @@ invariants as structured-error parsing.
 
 ## Complete-draft editing
 
+`commands/version.rs` checks conditional work and evidence writes using
+the same locked record selection and version calculation as the editor.
+
 `editor.rs` owns locked draft orchestration, `editor/request.rs` decodes transport,
 and `editor/store.rs` selects records/cache inputs. `mutation/editor.rs` and its
 `draft`/`relations` modules own validated fields, freshness representation and pure

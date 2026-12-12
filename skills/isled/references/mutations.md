@@ -9,6 +9,30 @@ relation updates remain centralized. Prefer idempotent desired-state operations
 over hand-editing Markdown. Confirm the exact project root and target IDs, then
 inspect the resulting record or query when the outcome matters.
 
+## Guard a decision
+
+Use a guard when someone else's edit could change your next action. For
+example, you may be cleared to start a queued issue unless someone has put
+it on hold. Check live help first. If the CLI lacks the version, `--expected`
+or the required JSON output, stop this workflow.
+
+1. Run `isled work show 42 --json`. Read the state, reason, question and pause
+   alongside `version`. If you need the full text too, use an editor load to
+   get the draft and version together. Check the decision and your authority.
+2. If you have evidence to record, run
+   `isled evidence add 42 'Fixture passed.' --expected "$version" --json`.
+   On success, use the returned `version` as `$next`. Without an append,
+   keep the original version as `$next`.
+3. If starting is still appropriate, run `isled work start 42 --expected "$next"`.
+   Every work mutation accepts this guard.
+
+Exit 3 (`VERSION_CONFLICT`) means that write did nothing. The two writes
+commit separately. If the start conflicts, the evidence is already saved.
+Read the issue and its evidence again. Respect a new hold or question.
+Decide afresh before acting. Never repeat the evidence blindly, substitute
+a fresh token on retry or drop the guard. If a response was lost, check
+what actually landed before trying again.
+
 ## Issue content and links
 
 Write each issue as a self-directing brief with enough outcome, scope,
@@ -137,6 +161,8 @@ the consuming project's user documentation owns the exact wire contract. Inspect
 `ok`/`code` in its JSON response even on exit 0. Retain the load version for stale
 save rejection. Validation publishes nothing and consumes no ID. Replacing a
 conflicting version requires an explicit owner decision, not an automatic retry.
+On `reload_required`, preserve the draft and compare it with `comparison`.
+Load the issue without `expected` and reconcile edits before saving again.
 A publication failure or lost save reply may follow writes: inspect saved state
 before retrying, especially for creation. The explicit `close` intent applies the same closure rules; it grants no lifecycle,
 external-write or issue-closure authority beyond the consuming project's rules.

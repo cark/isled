@@ -23,9 +23,25 @@ pub(crate) fn run(
                 .collect::<Result<Vec<_>, _>>()?;
             let project = root()?;
             let lock = project.acquire_lock()?;
+            if let Some(token) = arguments.expected {
+                super::version::check(&lock, id, &token)?;
+            }
             let records = lock.read_issue_records(id)?;
             let plan = mutation::evidence_add(&records, id, &entries)?;
+            let version = arguments
+                .json
+                .then(|| {
+                    super::version::read(&lock, id, plan.replacements().first().map(|r| r.bytes()))
+                })
+                .transpose()?;
             publish_content(lock, &records, id, &plan)?;
+            if let Some(version) = version {
+                return Ok(format!(
+                    "{}\n",
+                    serde_json::json!({"id":id.to_string(),"version":version})
+                )
+                .into_bytes());
+            }
             Ok(format!("added evidence to issue {id}\n").into_bytes())
         }
     }

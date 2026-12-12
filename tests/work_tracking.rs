@@ -252,7 +252,11 @@ fn metadata_and_complete_draft_edits_preserve_work_data_and_prose() {
     assert_eq!(saved["ok"], true);
     assert_eq!(report(&root)["spans"], before["spans"]);
     assert_eq!(report(&root)["state"], "in-progress");
-    assert_eq!(report(&root), before);
+    let mut after = report(&root);
+    assert_eq!(after["version"], saved["record"]["version"]);
+    assert_ne!(after["version"], before["version"]);
+    after["version"] = before["version"].clone();
+    assert_eq!(after, before);
     assert!(
         source(&root).contains("A human-readable concern.\n\nA separate paragraph.\n\n## Work log")
     );
