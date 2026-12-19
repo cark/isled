@@ -104,12 +104,13 @@
   (isled-graph-fold-check-spacing))
 
 (defun isled-graph-fold-check-title (row)
-  "Check the actual start of every visual title line in ROW."
+  "Check each continuation in ROW lines up with its opening kind bracket."
   (goto-char (isled-row-start row))
   (set-window-start nil (point-min))
   (isled-viewport-update)
   (redisplay t)
-  (search-forward "] " (isled-row-heading-end row))
+  (search-forward "[" (isled-row-heading-end row))
+  (backward-char)
   (let* ((end (1- (isled-row-heading-end row)))
          (x (car (posn-x-y (posn-at-point))))
          (lines 1))

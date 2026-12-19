@@ -737,8 +737,8 @@ Issue headings show an ID, kind and title, for example:
 #0007  [maintenance] Review the backup procedure  [In progress · 18m 00s]
 ```
 
-Long headings wrap under the first word of the title. If the window is too
-narrow for that indent, Emacs leaves more room for the text.
+Long headings wrap under the opening bracket of the kind, just past the
+issue number. In very narrow windows, Emacs shortens the indent.
 
 The ID's appearance carries readiness: ready inherits success colors, waiting
 inherits link colors without an underline, and closed uses struck-through shadow.
