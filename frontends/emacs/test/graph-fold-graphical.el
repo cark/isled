@@ -102,6 +102,38 @@
   (cl-loop for row across isled-rows do (isled-sections-hide row))
   (isled-graph-fold-check-display)
   (isled-graph-fold-check-spacing))
+
+(defun isled-graph-fold-check-title (row)
+  "Check the actual start of every visual title line in ROW."
+  (goto-char (isled-row-start row))
+  (set-window-start nil (point-min))
+  (isled-viewport-update)
+  (redisplay t)
+  (search-forward "] " (isled-row-heading-end row))
+  (let* ((end (1- (isled-row-heading-end row)))
+         (x (car (posn-x-y (posn-at-point))))
+         (lines 1))
+    (while (and (= (vertical-motion 1) 1) (< (point) end))
+      (unless (= x (car (posn-x-y (posn-at-point))))
+        (error "Title continuation shifted on line %s" (1+ lines)))
+      (cl-incf lines))
+    (unless (>= lines 3) (error "Expected a multi-line heading"))))
+
+;; Refresh an existing row after folding its neighbor, then restore the
+;; short title for the line-at-a-time scrolling checks below.
+(let* ((row (aref isled-rows 1))
+       (issue (isled-row-issue row))
+       (original (isled-issue-title issue)))
+  (setf (isled-issue-title issue) (string-join (make-list 10 "Check a long heading") " "))
+  (isled--render)
+  (isled-graph-fold-check-title row)
+  (isled-sections-show row)
+  (isled-graph-fold-check-title row)
+  (isled-sections-hide row)
+  (isled-graph-fold-check-title row)
+  (setf (isled-issue-title issue) original)
+  (isled--render))
+
 ;; Leave enough trailing space to move every fixture line through the window top.
 ;; The preceding fold cycles deliberately leave materialized, invisible bodies.
 (let ((inhibit-read-only t))

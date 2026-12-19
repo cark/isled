@@ -29,16 +29,23 @@
 (defvar-local isled-graph-gutter--blank nil "Shared width-preserving blank prefix.")
 (defvar-local isled-graph-gutter--wrapping nil "Wrapping saved during gutter overflow.")
 
+(defvar-local isled-graph-gutter-text-width most-positive-fixnum
+  "Columns available after the gutter in the narrowest visible window.")
+
+(defun isled-graph-gutter--width ()
+  "Return the number of columns reserved for dependency lanes."
+  (if (and isled-graph-direction isled-graph-layout)
+      (1+ (* 2 (isled-graph-drawing-lanes (isled-graph-plan-drawing isled-graph-layout))))
+    0))
+
 (defun isled-graph-gutter-overflow ()
-  "Truncate lines when a graph prefix cannot fit in a displaying window.
+  "Update available text width and truncate lines if the gutter cannot fit.
 Restore the previous wrapping setting once the gutter fits or graph mode ends."
-  (let ((overflow
-         (and isled-graph-direction isled-graph-layout
-              (seq-some (lambda (window)
-                          (>= (1+ (* 2 (isled-graph-drawing-lanes (isled-graph-plan-drawing isled-graph-layout))))
-                              (window-body-width window)))
-                        (isled-windows-visible)))))
-    (cond (overflow
+  (let ((width (cl-loop for window in (isled-windows-visible)
+                        minimize (window-body-width window 'remap))))
+    (setq isled-graph-gutter-text-width
+          (- (or width most-positive-fixnum) (isled-graph-gutter--width)))
+    (cond ((<= isled-graph-gutter-text-width 0)
            (unless isled-graph-gutter--wrapping
              (setq isled-graph-gutter--wrapping (list truncate-lines)))
            (setq truncate-lines t))
@@ -48,7 +55,7 @@ Restore the previous wrapping setting once the gutter fits or graph mode ends."
 
 (defun isled-graph-gutter--space ()
   "Return a constant-size prefix reserving the current graph width."
-  (let ((width (1+ (* 2 (isled-graph-drawing-lanes (isled-graph-plan-drawing isled-graph-layout))))))
+  (let ((width (isled-graph-gutter--width)))
     (unless (equal (get-text-property 0 'display (or isled-graph-gutter--blank " "))
                    `(space :width ,width))
       (setq isled-graph-gutter--blank

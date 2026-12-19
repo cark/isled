@@ -40,8 +40,8 @@ Keep font selection frame-local and semantic faces theme-aware.")
   "Return heading TEXT styled with semantic FACE above a sparse font base."
   (propertize text 'face (list face isled-sections--heading-font-base)))
 
-(defun isled-sections--heading (issue)
-  "Return the complete semantic heading for ISSUE."
+(defun isled-sections--heading-label (issue)
+  "Return the ID and kind preceding the title of ISSUE."
   (concat (isled-sections--heading-text
            (concat "#" (isled-issue-id issue))
            (isled-sections--issue-id-face issue))
@@ -51,13 +51,19 @@ Keep font selection frame-local and semantic faces theme-aware.")
            (isled-issue-kind issue) 'isled-issue-kind-face)
           (isled-sections--heading-text
            "]" 'isled-issue-kind-bracket-face)
-          " " (isled-sections--heading-text
-                (isled-issue-title issue) 'isled-issue-title-face)
-          (propertize (isled-presentation-work-label (isled-issue-work issue))
-                      'isled-work-label t
-                      'help-echo (and (isled-issue-work issue)
-                                      (isled-work-data-question (isled-issue-work issue))))
-          "\n"))
+          " "))
+
+(defun isled-sections--heading (issue)
+  "Return the complete semantic heading for ISSUE."
+  (let ((label (isled-sections--heading-label issue))
+        (work (isled-issue-work issue)))
+    (put-text-property 0 1 'isled-title-column (string-width label) label)
+    (concat label
+            (isled-sections--heading-text (isled-issue-title issue) 'isled-issue-title-face)
+            (propertize (isled-presentation-work-label work)
+                        'isled-work-label t
+                        'help-echo (and work (isled-work-data-question work)))
+            "\n")))
 
 (defvar-local isled-sections--filter nil "Filter of the rendered row sequence.")
 (defvar-local isled-sections--body-keys nil "Presentation inputs for retained bodies.")
@@ -249,6 +255,22 @@ Return the issue identifier at the destination, or nil at a boundary."
       (isled-sections--sync-visibility-style row))
     t))
 
+(defun isled-sections--heading-wrap (section)
+  "Align continuations of SECTION under its title, inside any open panel."
+  (let* ((column (get-text-property (isled-row-start section) 'isled-title-column))
+         (panel (unless (isled-row-hidden section)
+                  (concat (propertize "│  " 'face 'isled-body-bracket-face)
+                          (propertize " " 'face 'default)
+                          (propertize " " 'face (isled-sections--title-face)))))
+         ;; Leave room for a wide character and the continuation glyph.
+         ;; A conditional space shrinks on resize without rewriting every row.
+         (minimum (+ column (length panel) 3))
+         (indent (propertize " " 'display
+                             `(when (>= isled-graph-gutter-text-width ,minimum)
+                                space :width (,column . width)))))
+    (when panel (put-text-property 0 1 'face (isled-sections--title-face) indent))
+    (concat panel indent)))
+
 (defun isled-sections--sync-visibility-style (section)
   "Match SECTION's boundary indentation and heading face to its visibility.
 
@@ -260,11 +282,7 @@ show/hide wrappers below own that synchronization for frontend commands."
   (let ((inhibit-read-only t))
     (add-text-properties
      (isled-row-start section) (isled-row-heading-end section)
-     (list 'line-prefix nil 'wrap-prefix
-           (unless (isled-row-hidden section)
-             (concat (propertize "│  " 'face 'isled-body-bracket-face)
-                     (propertize " " 'face 'default)
-                     (propertize " " 'face (isled-sections--title-face)))))))
+     (list 'line-prefix nil 'wrap-prefix (isled-sections--heading-wrap section))))
   ;; Clear the rule on collapse so its display prefix cannot leak into the
   ;; following heading through the invisible section body.
   (when-let ((start (isled-row-content section)))

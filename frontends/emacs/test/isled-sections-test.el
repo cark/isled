@@ -267,7 +267,9 @@
           (should (eq (get-text-property 1 'face tail) 'default))
           (should (equal (get-text-property 2 'display tail)
                          '(space :align-to right))))
-        (should (equal "│    " (get-text-property (isled-row-start first) 'wrap-prefix)))
+        (let ((wrap (get-text-property (isled-row-start first) 'wrap-prefix)))
+          (should (string-prefix-p "│    " wrap))
+          (should (get-text-property 5 'display wrap)))
         (isled-sections-hide first)
         (should-not (isled-row-heading-background first))
         ;; A prefix on the first invisible body line leaks into the next
