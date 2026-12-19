@@ -57,7 +57,7 @@
         };
         isled = pkgs.rustPlatform.buildRustPackage {
           pname = "isled";
-          version = "0.39.1";
+          version = "0.40.0";
           buildFeatures = [ "release-binary" ];
           src = packageSource;
           cargoLock.lockFile = ./Cargo.lock;
